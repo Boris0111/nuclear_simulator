@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="核三重啟與電源投資情境比較：蒙地卡羅風險分析、投資組合效率前緣與 Sobol 敏感度。">
+<title>核三重啟與電源投資試算</title>
+<style>
+  :root {
+    --paper: #eef1eb;
+    --panel: #fafbf7;
+    --ink: #172e2d;
+    --quiet: #4b625c;
+    --line: #c9d4cb;
+    --deep: #153835;
+    --accent: #1a725f;
+    --gold: #f2ce79;
+    --gain: #12684d;
+    --loss: #9b4025;
+    --inactive: #687972;
+    --shell: min(100% - 64px, 1248px);
+    font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
+    line-height: 1.6;
+    color: var(--ink);
+    background: var(--paper);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 57px; }
+  body { margin: 0; }
+  h1, h2, h3, p { margin: 0; }
+  button, input, select { font: inherit; color: inherit; }
+  a { color: var(--gain); text-underline-offset: 3px; }
+  :focus-visible { outline: 3px solid #25866d; outline-offset: 3px; }
+  .wrap { width: var(--shell); margin-inline: auto; }
+  .top { position: sticky; top: 0; z-index: 3; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .top .wrap { display: flex; align-items: center; min-height: 51px; gap: 2rem; justify-content: space-between; }
+  .top strong { white-space: nowrap; font-size: .93rem; }
+  nav { display: flex; gap: 1.2rem; align-items: center; overflow: auto; scrollbar-width: thin; white-space: nowrap; }
+  nav a { padding-block: 13px; text-decoration: none; font-size: .85rem; color: var(--quiet); }
+  nav a:hover { text-decoration: underline; }
+  .mast { background: var(--deep); color: #f8faf5; padding-block: 50px 38px; }
+  .mast .wrap { display: grid; grid-template-columns: 1.08fr 1fr; gap: clamp(3rem, 6vw, 7rem); align-items: center; }
+  .mast h1 { font-size: clamp(2.25rem, 4.4vw, 4.2rem); font-weight: 800; line-height: 1.14; letter-spacing: -.045em; }
+  .mast p { color: #dce9df; margin-top: 22px; max-width: 32rem; }
+  .run-meta { margin: 26px 0 0; padding: 14px 0 0; border-top: 1px solid #58736b; display: flex; gap: 1.4rem; flex-wrap: wrap; color: #e5efe6; font-size: .82rem; }
+  .run-meta span { white-space: nowrap; }
+  .run-meta b { color: var(--gold); font-size: 1rem; }
+  .delta { margin: 0; }
+  .delta figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 15px; font-weight: 700; }
+  .delta small { font-weight: 400; color: #dce9df; }
+  .delta-grid { display: grid; grid-template-columns: 7.9rem 1fr; align-items: center; gap: 10px 18px; font-size: .84rem; }
+  .delta-lane { position: relative; height: 43px; background: linear-gradient(90deg, transparent calc(50% - .5px), #82988d 50%, transparent calc(50% + .5px)); }
+  .delta-segment { position: absolute; height: 3px; top: 23px; background: #89ada0; }
+  .delta-point { width: 11px; height: 11px; border: 2px solid #b0d3c1; border-radius: 50%; position: absolute; top: 19px; transform: translateX(-50%); background: var(--deep); }
+  .delta-point.mean { background: var(--gold); border-color: var(--gold); }
+  .delta-value { position: absolute; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; line-height: 1.25; }
+  .delta-value.base { top: 30px; color: #d3e9de; }
+  .delta-value.mean { top: 0; color: var(--gold); }
+  .delta-legend { grid-column: 2; display: flex; gap: 16px; white-space: nowrap; flex-wrap: wrap; color: #dce9df; font-size: .78rem; padding: 6px 0 2px; }
+  .delta-legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; border: 1px solid #b0d3c1; }
+  .delta-legend span:last-child::before { background: var(--gold); border-color: var(--gold); }
+  main { padding-bottom: 38px; }
+  section { padding-block: 43px; border-bottom: 1px solid var(--line); }
+  section:last-child { border-bottom: 0; }
+  .heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 10px 28px; margin-bottom: 16px; }
+  h2 { font-weight: 800; font-size: clamp(1.53rem, 3vw, 2.18rem); letter-spacing: -.035em; }
+  h3 { font-weight: 800; font-size: 1.08rem; }
+  .subtle, .caption { color: var(--quiet); }
+  .subtle { max-width: 57rem; }
+  .caption { margin-top: 12px; font-size: .87rem; max-width: 70rem; }
+  .table-wrap { overflow: auto; margin-top: 18px; border-block: 1px solid var(--line); border-radius: 3px; background: var(--panel); }
+  table { width: 100%; border-collapse: collapse; font-size: .89rem; font-variant-numeric: tabular-nums; }
+  caption { padding: .55rem .7rem; text-align: left; font-weight: 700; color: var(--quiet); }
+  th, td { padding: 8px 12px; text-align: right; border-bottom: 1px solid #e1e7df; vertical-align: middle; }
+  thead th { color: var(--quiet); font-weight: 750; background: #e6ede6; white-space: nowrap; }
+  th:first-child, td:first-child, th[scope=row], .text { text-align: left; }
+  th[scope=row] { font-weight: 650; min-width: 132px; }
+  tbody tr:last-child > * { border-bottom: 0; }
+  .metric-table td { white-space: nowrap; }
+  .key-row { background: #edf4e9; }
+  .positive { color: var(--loss); }
+  .negative { color: var(--gain); }
+  details { margin-top: 14px; border: 1px solid var(--line); background: var(--panel); border-radius: 3px; }
+  summary { cursor: pointer; font-weight: 730; padding: 11px 14px; }
+  details[open] summary { border-bottom: 1px solid var(--line); }
+  details .inside { padding: 0 14px 14px; }
+  details .inside .table-wrap { margin-top: 12px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: end; gap: 13px 22px; margin-top: 19px; padding: 12px 15px 14px; border: 1px solid var(--line); background: var(--panel); }
+  .field { display: grid; gap: 4px; font-size: .82rem; font-weight: 750; }
+  input, select { border: 1px solid #8ca398; border-radius: 3px; background: #fff; min-height: 37px; padding: 3px 9px; }
+  input[type=number] { width: 9rem; }
+  input:invalid { border-color: var(--loss); }
+  .button { min-height: 37px; background: #e1ede5; border: 1px solid #9cb2a4; border-radius: 3px; padding: 3px 11px; font-weight: 750; cursor: pointer; }
+  .button:hover { background: #d1e6d8; }
+  .front-layout { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(240px, 1fr); gap: 14px; margin-top: 14px; }
+  .graph, .point-detail { background: var(--panel); border: 1px solid var(--line); padding: 15px; }
+  .graph-title { margin: 0 0 6px; font-size: .87rem; font-weight: 750; color: var(--quiet); }
+  .plot-shell { position: relative; padding: 8px 21px 34px 51px; }
+  .plot { height: clamp(220px, 33vw, 295px); border-bottom: 1px solid #8ca397; border-left: 1px solid #8ca397; position: relative; }
+  .tick { position: absolute; color: var(--quiet); font-size: .74rem; font-variant-numeric: tabular-nums; pointer-events: none; }
+  .tick.x { bottom: -25px; transform: translateX(-50%); }
+  .tick.y { left: -9px; transform: translate(-100%, 50%); }
+  .guide { background: #dce5dc; position: absolute; pointer-events: none; }
+  .guide.x { width: 1px; top: 0; bottom: 0; }
+  .guide.y { height: 1px; right: 0; left: 0; }
+  .axis-x { text-align: center; margin-top: 2px; font-size: .82rem; color: var(--quiet); }
+  .point { display: block; position: absolute; width: 19px; height: 19px; padding: 0; transform: translate(-50%, 50%); border: 0; border-radius: 50%; background: transparent; cursor: pointer; z-index: 1; }
+  .point::before, .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--inactive); }
+  .point::before { content: ""; position: absolute; left: 5px; top: 5px; border: 1px solid var(--panel); }
+  .point.pass::before, .legend .pass { background: #559c77; }
+  .point.front::before, .legend .front { background: #e2aa32; border: 1px solid #896112; }
+  .point[aria-pressed=true], .point:hover { outline: 2px solid #287960; outline-offset: -1px; z-index: 2; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 9px; font-size: .79rem; color: var(--quiet); }
+  .legend i { margin-right: 4px; }
+  .point-detail { background: #e2ebe2; }
+  .point-detail h3 { margin: 5px 0 12px; font-size: 1.25rem; line-height: 1.35; }
+  .point-detail p { font-size: .88rem; }
+  .point-detail dl { margin: 12px 0 0; }
+  .point-detail dl div { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid #c1d4c5; padding: 5px 0; }
+  .point-detail dd { margin: 0; font-weight: 750; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .point-detail dt { font-size: .84rem; }
+  .point-id { border: 0; background: transparent; color: var(--gain); text-decoration: underline; text-underline-offset: 3px; padding: 0 3px; font-weight: 800; cursor: pointer; }
+  .portfolio-table { min-width: 980px; }
+  .portfolio-table td { white-space: nowrap; }
+  .portfolio-table tr.selected { background: #e9f2df; }
+  .portfolio-table td:first-child { width: 60px; }
+  .sensitivity-head { display: flex; align-items: end; gap: 20px; flex-wrap: wrap; margin-top: 18px; }
+  .sobol-table { min-width: 610px; }
+  .sobol-table th:first-child { width: 38%; }
+  .sobol-meter { display: inline-block; min-width: 76px; width: 42%; vertical-align: middle; height: 8px; margin-right: 9px; background: #e0e9df; text-align: left; }
+  .sobol-meter i { display: block; height: 100%; background: var(--accent); }
+  .source-list { margin: 12px 0 0; padding-left: 21px; column-count: 2; column-gap: 26px; }
+  .source-list li { break-inside: avoid; margin-bottom: 3px; }
+  .notes { font-size: .87rem; margin: 10px 0 0; padding-left: 20px; max-width: 65rem; color: var(--quiet); }
+  .assumption-table th, .assumption-table td { text-align: left; }
+  .assumption-table td:last-child { min-width: 225px; }
+  .annual-table { min-width: 2920px; }
+  .annual-table td { white-space: nowrap; }
+  footer { border-top: 1px solid var(--line); color: var(--quiet); padding-block: 17px; font-size: .83rem; }
+  @media (max-width: 820px) {
+    :root { --shell: calc(100% - 34px); }
+    .top .wrap { gap: 0 .9rem; }
+    nav { gap: .82rem; }
+    .mast { padding-block: 34px 28px; }
+    .mast .wrap { grid-template-columns: 1fr; gap: 31px; }
+    .mast p { margin-top: 14px; }
+    .delta { max-width: 34rem; }
+    .front-layout { grid-template-columns: 1fr; }
+    section { padding-block: 32px; }
+  }
+  @media (max-width: 520px) {
+    .top strong { display: none; }
+    nav { width: 100%; }
+    .delta-grid { grid-template-columns: 6.2rem 1fr; gap: 8px 9px; }
+    .delta-lane { margin-inline: 6px; }
+    .delta figcaption { font-size: .93rem; }
+    .delta-value { font-size: .78rem; }
+    .run-meta { gap: 8px 14px; }
+    .source-list { column-count: 1; }
+    .metric-table { min-width: 590px; }
+    .metric-table th:first-child { position: sticky; left: 0; z-index: 1; background: var(--panel); }
+    .metric-table thead th:first-child { background: #e6ede6; }
+    .metric-table .key-row th:first-child { background: #edf4e9; }
+  }
+  @media print {
+    .top, .controls, .button, .point-id { display: none; }
+    :root { --shell: 100%; background: white; }
+    .mast { color: var(--ink); background: white; border-bottom: 2px solid var(--ink); padding: 8px 0 18px; }
+    .mast p, .run-meta, .run-meta b { color: var(--ink); }
+    .delta { display: none; }
+    .mast .wrap, .front-layout { display: block; }
+    .table-wrap { overflow: visible; }
+    .portfolio-table, .sobol-table, .metric-table { min-width: 0; }
+    .annual-table { display: none; }
+    section { break-inside: auto; padding-block: 14px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <strong>臺灣電源投資試算</strong>
+    <nav aria-label="報告章節">
+      <a href="#monte-carlo">蒙地卡羅</a>
+      <a href="#frontier">效率前緣</a>
+      <a href="#sobol">Sobol 敏感度</a>
+      <a href="#baseline">基準與逐年結果</a>
+      <a href="#assumptions">假設與來源</a>
+    </nav>
+  </div>
+</header>
+<div class="mast">
+  <div class="wrap">
+    <div>
+      <h1>核三重啟與<br>電源投資試算</h1>
+      <p>納入投運、成本與調度不確定性後，三個重啟方案的平均成本都高於既定規劃。少建燃氣會壓縮夜間餘裕，少建風光則會減少企業可採購的綠電。</p>
+      <div id="run-meta" class="run-meta"></div>
+    </div>
+    <figure class="delta">
+      <figcaption>三個方案的成本現值差 <small>新臺幣億元</small></figcaption>
+      <div class="delta-grid" id="delta-grid"></div>
+    </figure>
+  </div>
+</div>
+<main class="wrap">
+  <noscript><p class="caption">請啟用 JavaScript，以顯示內嵌試算資料並操作效率前緣。</p></noscript>
+  <section id="monte-carlo">
+    <div class="heading"><h2>蒙地卡羅模擬</h2></div>
+    <p class="subtle">相對既定規劃比較各方案的成本分布。負值代表節省。CVaR95 是成本最高 5% 樣本的平均值。</p>
+    <div id="mc-cost"></div>
+    <h3 style="margin-top:23px">2035 夜尖峰與可採購綠電</h3>
+    <div id="mc-power"></div>
+    <p class="caption" id="night-note"></p>
+    <details><summary>相關性壓力測試與樣本數檢查</summary>
+      <div class="inside" id="mc-more"></div>
+    </details>
+  </section>
+  <section id="frontier">
+    <div class="heading"><h2>投資組合效率前緣</h2></div>
+    <p class="subtle">以整座核三與 1 GW 燃氣機組為決策單位。原儲能保留，風光少建比例從 0% 到 25%。門檻使用 2035 年基準壓力情境，成本風險使用抽樣結果。</p>
+    <div class="controls" aria-label="前緣門檻">
+      <label class="field" for="night">夜間餘裕下限（GW）<input id="night" type="number" step="any" required></label>
+      <label class="field" for="green">綠電減量上限（TWh）<input id="green" type="number" min="0" step="any" required></label>
+      <label class="field" for="risk">散點圖橫軸<select id="risk">
+        <option value="cvar">CVaR95</option>
+        <option value="std">成本標準差</option>
+        <option value="average_gap">單機不可用時的平均缺口</option>
+      </select></label>
+      <button id="reset" class="button" type="button">恢復預設</button>
+    </div>
+    <p class="caption" id="front-status" role="status"></p>
+    <div class="front-layout">
+      <div class="graph">
+        <div class="graph-title">縱軸為平均成本差（億元）</div>
+        <div class="plot-shell"><div class="plot" id="plot" role="group" aria-label="投資組合散點圖"></div></div>
+        <div id="axis-x" class="axis-x"></div>
+        <div class="legend"><span><i class="front"></i>位於前緣</span><span><i class="pass"></i>通過門檻</span><span><i></i>未通過門檻</span></div>
+      </div>
+      <aside class="point-detail" id="point-detail" aria-label="所選組合"></aside>
+    </div>
+    <p class="caption">夜間門檻假設核三一部機組不可用。前緣同時比較較低的平均成本與風險指標。橫軸切換為平均缺口時，前緣仍依 CVaR95 標記。</p>
+    <details id="portfolio-details"><summary>查看全部組合數值</summary><div class="inside" id="portfolio-table"></div></details>
+  </section>
+  <section id="sobol">
+    <div class="heading"><h2>Sobol 全域敏感度</h2></div>
+    <p class="subtle">S1 估計單一參數的一階貢獻。ST 同時計入交互作用，各項可重疊。表格依 ST 排序。</p>
+    <div class="sensitivity-head">
+      <label class="field" for="sobol-target">分析結果<select id="sobol-target">
+        <option value="0">B1 另編預算成本</option>
+        <option value="1">B2 少建燃氣成本</option>
+        <option value="2">B3 少建風光成本</option>
+        <option value="3">B2 核三單機不可用時的夜間餘裕</option>
+      </select></label>
+    </div>
+    <div id="sobol-table"></div>
+    <p class="caption" id="sobol-note"></p>
+  </section>
+  <section id="baseline">
+    <div class="heading"><h2>基準情境與逐年結果</h2></div>
+    <p class="subtle">沿用相同電力需求及 2026 年實質折現口徑。金額與發電量均為原試算表的基準計算結果。</p>
+    <div id="base-results"></div>
+    <details><summary>查看逐年計算結果</summary><div class="inside" id="annual-table"></div></details>
+  </section>
+  <section id="assumptions">
+    <div class="heading"><h2>假設與來源</h2></div>
+    <p class="subtle">15% 未能投運率、投運年份權重及抽樣分布是政策比較設定。夜尖峰缺口只反映示例壓力輸入，尚待逐時調度、區域輸電、備援與實際案場計畫驗證。</p>
+    <details open><summary>抽樣分布與估計方法</summary><div class="inside" id="risk-assumptions"></div></details>
+    <details><summary>基準試算表假設</summary><div class="inside" id="base-assumptions"></div></details>
+    <ul class="source-list">
+      <li><a href="https://doi.org/10.21314/jor.2000.038">CVaR 方法</a></li>
+      <li><a href="https://search.r-project.org/CRAN/refmans/sensitivity/html/soboljansen.html">Jansen 的 Sobol 一階與總效應估計</a></li>
+    </ul>
+  </section>
+</main>
+<footer><div class="wrap">本頁模擬結果與參數資料已內嵌於網頁資產；門檻與效率前緣可即時調整。重新執行完整抽樣需另行執行研究程式。</div></footer>
+<script id="workbook-data" type="application/json">{"mc_size":32768,"mc_seed":20261203,"sobol_seed":522603,"sobol_size":32768,"sobol_repeats":8,"assumptions":[["success","核三未能投運","bernoulli",[0.15],null,"15% 為假設。未投運時，原燃氣及風光規劃繼續，核三僅計已支出準備費"],["prep","未投運時的初投已支出率","triangular",[0.1,0.2,0.4],"%","設在 2028 年入帳。以每次抽到的核三初投乘已支出率"],["start","核三投運首年（成功時）","categorical",[[2029,2030,2031,2032],[0.45,0.25,0.18,0.12]],"年","時程範圍為模型設定。各年權重為假設"],["life","核三運轉年數（年）","categorical",[[12,16,20],[0.15,0.2,0.65]],"年","運轉年限參數採模型設定，中間年限與權重為假設"],["cap","核三初期投資（億元）","triangular",[450,750,1200],"億元","採模型基準參數。端點與基準值用於分布，機率形狀為假設"],["cf","核三有效利用率","triangular",[0.73,0.85,0.9],"%","採模型基準參數。年發電量使用此參數"],["op","核三年度費用（億元）","triangular",[140,181,244],"億元","採模型基準參數。含燃料、維運、核廢與備援"],["end","核三期末增量除役（億元）","triangular",[30,60,120],"億元","採模型基準參數。計於最後發電年之後"],["fuel","燃氣可避免變動成本（元／度）","triangular",[1.5,2.5,3.5],"元／度","沿用上一版試算值域。一組抽樣值在全期維持固定實質價格"],["displace","核電電量替代燃氣比例","triangular",[0.5,0.7,0.9],"%","以原表 70% 為中心，兩端為假設。餘量未估節省"],["gas_avoid","取消燃氣可避免的初投比例","triangular",[0.4,0.8,1.0],"%","假設。不可避免部分代表沉沒、承諾支出或解約支出"],["green_avoid","取消風光可避免的初投比例","triangular",[0.4,0.8,1.0],"%","假設。僅調整可避免的初投，維運與期末依存續年限計"],["extra_demand","2035 夜尖峰額外需求","triangular",[0.05,0.1,0.15],"%","以壓力情境假設為中心，並非逐時負載分布"],["other_delay","2035 其他電源延誤（GW）","triangular",[4.0,7,9.0],"GW","以壓力情境假設為中心。排除另被取消的容量"],["wind_peak","離岸風電夜尖峰出力係數","triangular",[0.03,0.11,0.3],"%","以原表 11% 為中心。僅用於夜尖峰容量"]],"main":[{"mean":0.0,"std":0.0,"p05":0.0,"p50":0.0,"p95":0.0,"cvar":0.0,"saving":0.0,"deficit":0.604278564453125,"deficit_n1":0.604278564453125,"average_gap":0.7871401838047468,"average_green":0.0},{"mean":189.7249661435668,"std":587.021358806267,"p05":-843.5516964645204,"p50":184.44522596190495,"p95":1141.8559335694272,"cvar":1363.9498485164877,"saving":0.311309814453125,"deficit":0.221588134765625,"deficit_n1":0.397003173828125,"average_gap":0.40413201134950616,"average_green":0.0},{"mean":43.59950350112706,"std":604.9184026302734,"p05":-1054.822464123236,"p50":129.76545416866642,"p95":986.4440518545869,"cvar":1204.0641862138616,"saving":0.395416259765625,"deficit":0.34771728515625,"deficit_n1":0.54632568359375,"average_gap":0.6809724743476848,"average_green":0.0},{"mean":35.81080127508196,"std":510.795058237854,"p05":-886.0401757982825,"p50":117.10146293158047,"p95":833.6987488533199,"cvar":1031.3576008578664,"saving":0.402008056640625,"deficit":0.229949951171875,"deficit_n1":0.40924072265625,"average_gap":0.421788986269495,"average_green":2.6973111493563895}],"correlated":[{"mean":0.0,"std":0.0,"p05":0.0,"p50":0.0,"p95":0.0,"cvar":0.0,"saving":0.0,"deficit":0.604278564453125,"deficit_n1":0.604278564453125,"average_gap":0.7871401838047468,"average_green":0.0},{"mean":167.47958054842707,"std":657.7231596188396,"p05":-1026.276288557799,"p50":180.89393318714986,"p95":1206.276225796112,"cvar":1417.9388225226355,"saving":0.32818603515625,"deficit":0.221588134765625,"deficit_n1":0.397003173828125,"average_gap":0.40413201134950616,"average_green":0.0},{"mean":15.55271889920046,"std":706.8225473941228,"p05":-1276.904052699469,"p50":127.37262626413653,"p95":1111.8865736769844,"cvar":1333.2323141426048,"saving":0.4100341796875,"deficit":0.347412109375,"deficit_n1":0.5465087890625,"average_gap":0.6813978340916746,"average_green":0.0},{"mean":13.460422549250936,"std":601.7635299590959,"p05":-1091.4855752528454,"p50":117.26356519377245,"p95":943.0516902688952,"cvar":1141.6744648261292,"saving":0.41241455078125,"deficit":0.230010986328125,"deficit_n1":0.4090576171875,"average_gap":0.42180099226900825,"average_green":2.6967973808808336}],"checks":{"C12":-93.98011437364949,"D12":-448.5981036823019,"E12":-592.5058570094295,"C24":-0.23738999999999666,"D26":-0.7230200000000054,"E20":3.541928152732457},"portfolios":[{"id":"P00","restart":0,"gas":0,"green_share":0.0,"nominal_cost":0.0,"nominal_n1":-0.7050000000000054,"nominal_green":0.0,"mean":0.0,"std":0.0,"p05":0.0,"p50":0.0,"p95":0.0,"cvar":0.0,"saving":0.0,"deficit":0.604278564453125,"deficit_n1":0.604278564453125,"average_gap":0.7871401838047468,"average_green":0.0},{"id":"P01","restart":1,"gas":0,"green_share":0.0,"nominal_cost":-93.98011437364949,"nominal_n1":0.22697999999999452,"nominal_green":0.0,"mean":189.7249661435668,"std":587.021358806267,"p05":-843.5516964645204,"p50":184.44522596190495,"p95":1141.8559335694272,"cvar":1363.9498485164877,"saving":0.311309814453125,"deficit":0.221588134765625,"deficit_n1":0.397003173828125,"average_gap":0.40413201134950616,"average_green":0.0},{"id":"P02","restart":1,"gas":0,"green_share":0.025,"nominal_cost":-143.83268863722748,"nominal_n1":0.22224999999999462,"nominal_green":0.3541928152732457,"mean":174.3335496567183,"std":576.4926246888419,"p05":-843.9795292174567,"p50":178.3153187128185,"p95":1106.7656364077548,"cvar":1323.9789545057272,"saving":0.317962646484375,"deficit":0.22247314453125,"deficit_n1":0.398162841796875,"average_gap":0.4058600453230084,"average_green":0.26973111493563895},{"id":"P03","restart":1,"gas":0,"green_share":0.05,"nominal_cost":-193.68526290080547,"nominal_n1":0.2175199999999945,"nominal_green":0.7083856305464914,"mean":158.9421331698698,"std":566.5298770616976,"p05":-845.0873038321721,"p50":172.35477253203373,"p95":1070.1055189468627,"cvar":1285.3102035142645,"saving":0.32562255859375,"deficit":0.22320556640625,"deficit_n1":0.399505615234375,"average_gap":0.4075961574172966,"average_green":0.5394622298712779},{"id":"P04","restart":1,"gas":0,"green_share":0.075,"nominal_cost":-243.53783716438346,"nominal_n1":0.2127899999999946,"nominal_green":1.062578445819737,"mean":143.55071668302134,"std":557.1634782929445,"p05":-847.166345123977,"p50":165.6698368409697,"p95":1034.2878665173773,"cvar":1248.0770853115384,"saving":0.3336181640625,"deficit":0.22357177734375,"deficit_n1":0.400665283203125,"average_gap":0.40934123535652855,"average_green":0.8091933448069167},{"id":"P05","restart":1,"gas":0,"green_share":0.1,"nominal_cost":-293.39041142796145,"nominal_n1":0.20805999999999447,"nominal_green":1.4167712610929828,"mean":128.15930019617286,"std":548.4239839216378,"p05":-846.2021937035605,"p50":158.95280634677522,"p95":999.4961305970046,"cvar":1212.249650971559,"saving":0.34112548828125,"deficit":0.224365234375,"deficit_n1":0.402252197265625,"average_gap":0.4110958508369716,"average_green":1.0789244597425558},{"id":"P06","restart":1,"gas":0,"green_share":0.125,"nominal_cost":-343.2429856915395,"nominal_n1":0.20332999999999457,"nominal_green":1.7709640763662284,"mean":112.76788370932437,"std":540.3418134796783,"p05":-851.8986863591705,"p50":151.81670981392227,"p95":968.7546528334902,"cvar":1178.0649559725919,"saving":0.349639892578125,"deficit":0.2252197265625,"deficit_n1":0.4033203125,"average_gap":0.4128596890365027,"average_green":1.3486555746781947},{"id":"P07","restart":1,"gas":0,"green_share":0.15,"nominal_cost":-393.09555995511744,"nominal_n1":0.19859999999999445,"nominal_green":2.125156891639474,"mean":97.3764672224759,"std":532.9468728734339,"p05":-857.3341222723554,"p50":145.89465593380186,"p95":939.0214353739611,"cvar":1145.3810251413818,"saving":0.360107421875,"deficit":0.225982666015625,"deficit_n1":0.404510498046875,"average_gap":0.41462958343471235,"average_green":1.6183866896138335},{"id":"P08","restart":1,"gas":0,"green_share":0.175,"nominal_cost":-442.94813421869543,"nominal_n1":0.19386999999999455,"nominal_green":2.4793497069127195,"mean":81.98505073562741,"std":526.2681330592562,"p05":-861.9247448849114,"p50":139.45701036245651,"p95":913.8621957481972,"cvar":1114.3525291590568,"saving":0.3712158203125,"deficit":0.22723388671875,"deficit_n1":0.405609130859375,"average_gap":0.4164073378572858,"average_green":1.8881178045494726},{"id":"P09","restart":1,"gas":0,"green_share":0.2,"nominal_cost":-492.8007084822735,"nominal_n1":0.18913999999999442,"nominal_green":2.8335425221859656,"mean":66.59363424877893,"std":520.3331731677465,"p05":-870.0682453179984,"p50":132.48991136272798,"p95":885.3953453268437,"cvar":1085.0547741489222,"saving":0.380645751953125,"deficit":0.228302001953125,"deficit_n1":0.406524658203125,"average_gap":0.41819239578075057,"average_green":2.1578489194851116},{"id":"P10","restart":1,"gas":0,"green_share":0.225,"nominal_cost":-542.6532827458515,"nominal_n1":0.18440999999999452,"nominal_green":3.1877353374592112,"mean":51.202217761930434,"std":515.1676998618948,"p05":-876.6965570871574,"p50":124.97720839796739,"p95":858.3447280383363,"cvar":1057.3957833287516,"saving":0.390411376953125,"deficit":0.229248046875,"deficit_n1":0.4080810546875,"average_gap":0.41998618001525745,"average_green":2.4275800344207505},{"id":"P11","restart":1,"gas":0,"green_share":0.25,"nominal_cost":-592.5058570094295,"nominal_n1":0.17967999999999462,"nominal_green":3.541928152732457,"mean":35.81080127508196,"std":510.795058237854,"p05":-886.0401757982825,"p50":117.10146293158047,"p95":833.6987488533199,"cvar":1031.3576008578664,"saving":0.402008056640625,"deficit":0.229949951171875,"deficit_n1":0.40924072265625,"average_gap":0.421788986269495,"average_green":2.6973111493563895},{"id":"P12","restart":1,"gas":1,"green_share":0.0,"nominal_cost":-448.5981036823019,"nominal_n1":-0.7230200000000054,"nominal_green":0.0,"mean":43.59950350112706,"std":604.9184026302734,"p05":-1054.822464123236,"p50":129.76545416866642,"p95":986.4440518545869,"cvar":1204.0641862138616,"saving":0.395416259765625,"deficit":0.34771728515625,"deficit_n1":0.54632568359375,"average_gap":0.6809724743476848,"average_green":0.0},{"id":"P13","restart":1,"gas":1,"green_share":0.025,"nominal_cost":-498.4506779458799,"nominal_n1":-0.7277500000000054,"nominal_green":0.3541928152732457,"mean":28.20808701427858,"std":595.9139288801598,"p05":-1057.2207575130772,"p50":123.01512305271518,"p95":950.5199454728895,"cvar":1167.5107883663868,"saving":0.40447998046875,"deficit":0.3492431640625,"deficit_n1":0.54736328125,"average_gap":0.6836489890458086,"average_green":0.26973111493563895},{"id":"P14","restart":1,"gas":1,"green_share":0.05,"nominal_cost":-548.3032522094579,"nominal_n1":-0.7324800000000055,"nominal_green":0.7083856305464914,"mean":12.816670527430093,"std":587.5059421682923,"p05":-1058.152219977872,"p50":115.59484574704723,"p95":916.0342530302621,"cvar":1132.2723860399924,"saving":0.414154052734375,"deficit":0.350860595703125,"deficit_n1":0.54864501953125,"average_gap":0.6863320302983957,"average_green":0.5394622298712779},{"id":"P15","restart":1,"gas":1,"green_share":0.075,"nominal_cost":-598.1558264730359,"nominal_n1":-0.7372100000000055,"nominal_green":1.062578445819737,"mean":-2.5747459594183884,"std":579.7203965617871,"p05":-1059.50608674412,"p50":107.99822745920571,"p95":885.7911610131905,"cvar":1098.468933533632,"saving":0.423004150390625,"deficit":0.351654052734375,"deficit_n1":0.54962158203125,"average_gap":0.6890224974119643,"average_green":0.8091933448069167},{"id":"P16","restart":1,"gas":1,"green_share":0.1,"nominal_cost":-648.0084007366139,"nominal_n1":-0.7419400000000054,"nominal_green":1.4167712610929828,"mean":-17.966162446266875,"std":572.5826830716213,"p05":-1065.490823446144,"p50":98.56748493787713,"p95":854.7198319834558,"cvar":1066.0329933212397,"saving":0.433380126953125,"deficit":0.352691650390625,"deficit_n1":0.5509033203125,"average_gap":0.6917207818107369,"average_green":1.0789244597425558},{"id":"P17","restart":1,"gas":1,"green_share":0.125,"nominal_cost":-697.8609750001918,"nominal_n1":-0.7466700000000055,"nominal_green":1.7709640763662284,"mean":-33.357578933115356,"std":566.1173061956998,"p05":-1069.870857843946,"p50":88.75383609159198,"p95":826.3583922767766,"cvar":1035.1059215854411,"saving":0.443572998046875,"deficit":0.353485107421875,"deficit_n1":0.552154541015625,"average_gap":0.694427694107196,"average_green":1.3486555746781947},{"id":"P18","restart":1,"gas":1,"green_share":0.15,"nominal_cost":-747.7135492637699,"nominal_n1":-0.7514000000000054,"nominal_green":2.125156891639474,"mean":-48.74899541996383,"std":560.3475389899496,"p05":-1073.49382630183,"p50":75.59965996862788,"p95":799.6602242360428,"cvar":1005.5138532255122,"saving":0.455108642578125,"deficit":0.354766845703125,"deficit_n1":0.553466796875,"average_gap":0.6971422539409128,"average_green":1.6183866896138335},{"id":"P19","restart":1,"gas":1,"green_share":0.175,"nominal_cost":-797.5661235273478,"nominal_n1":-0.7561300000000054,"nominal_green":2.4793497069127195,"mean":-64.14041190681232,"std":555.2950649762238,"p05":-1080.5592831713739,"p50":55.89548025917615,"p95":770.5355625558136,"cvar":977.4882618368936,"saving":0.466583251953125,"deficit":0.35601806640625,"deficit_n1":0.554351806640625,"average_gap":0.6998644971823291,"average_green":1.8881178045494726},{"id":"P20","restart":1,"gas":1,"green_share":0.2,"nominal_cost":-847.4186977909259,"nominal_n1":-0.7608600000000054,"nominal_green":2.8335425221859656,"mean":-79.5318283936608,"std":550.9796172081524,"p05":-1085.4287412691249,"p50":36.104240457162746,"p95":745.5074568646976,"cvar":951.2237762347241,"saving":0.479644775390625,"deficit":0.35723876953125,"deficit_n1":0.55560302734375,"average_gap":0.7025939115240525,"average_green":2.1578489194851116},{"id":"P21","restart":1,"gas":1,"green_share":0.225,"nominal_cost":-897.2712720545039,"nominal_n1":-0.7655900000000054,"nominal_green":3.1877353374592112,"mean":-94.92324488050929,"std":547.4186264896126,"p05":-1095.569044583978,"p50":16.167003405946787,"p95":719.3049077186561,"cvar":926.386878644926,"saving":0.490875244140625,"deficit":0.35833740234375,"deficit_n1":0.556732177734375,"average_gap":0.705331331346905,"average_green":2.4275800344207505},{"id":"P22","restart":1,"gas":1,"green_share":0.25,"nominal_cost":-947.1238463180819,"nominal_n1":-0.7703200000000054,"nominal_green":3.541928152732457,"mean":-110.31466136735777,"std":544.6268918569334,"p05":-1105.4213692800686,"p50":-5.023754974999292,"p95":696.418723018659,"cvar":902.9614250317392,"saving":0.502197265625,"deficit":0.359283447265625,"deficit_n1":0.557952880859375,"average_gap":0.7080761269691621,"average_green":2.6973111493563895}],"green_max":1.5,"night_min":0.0,"years_2029":{"probability":1.0,"best":-0.23738999999999666,"base":-2.1013499999999965},"cvar_all":[true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,true],"cvar_screened":[false,false,false,false,false,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],"variance_screened":[false,false,false,false,false,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],"feasible":[false,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],"sobol_first":[[-0.0050687511204770275,0.0034863072713420817,0.007305916264539067,0.005011642937422775],[-0.002268460612764714,-0.0019699535312631827,-0.0017278909146220683,0.0008433080725558373],[-0.0024294962881760973,0.025719487723791207,0.0034510173032429037,0.062457551434815795],[0.008769566766910514,0.018927483622491525,0.01302224233413539,0.0008433080725558373],[0.04701691701833838,0.044744107239306455,0.06359507323629225,0.0008433080725558373],[0.025372627533047268,0.02369740396742094,0.034953000064223944,0.0008433080725558373],[0.11807409605790664,0.11193266682695513,0.15717467563052032,0.0008433080725558373],[-0.0023067283302886793,-0.001994712111983432,-0.0017483354466039241,0.0008433080725558373],[0.4106767580326447,0.3870356084629095,0.21142989887391833,0.0008433080725558373],[0.20857161927699844,0.19625025488783915,0.2754441910598983,0.0008433080725558373],[-0.002524420329944599,-0.0008878235500416054,-0.0019982904941336643,0.0008433080725558373],[-0.002524420329944599,-0.0021964411790237615,0.041369078606681806,0.0008433080725558373],[-0.002524420329944599,-0.0021964411790237615,-0.0019982904941336643,0.4399070330556485],[-0.002524420329944599,-0.0021964411790237615,-0.0019982904941336643,0.4871711007038655],[-0.002524420329944599,-0.0021964411790237615,-0.0019982904941336643,0.0008433080725558373]],"sobol_total":[[0.14788443185024633,0.1545546498037414,0.15738948358044352,0.015142533584083058],[0.000989660290419365,0.0009335099767244576,0.0013036286462523722,0.0],[0.0017372963078956354,0.036747621418333175,0.010575077212321458,0.07369434953805022],[0.027978770527917925,0.03999056736293293,0.03685528534668415,0.0],[0.053144993194691334,0.050128947292618964,0.07000507487582835,0.0],[0.035868692684539266,0.03383308739413166,0.04724812760122974,0.0],[0.14494182620096482,0.13671637439561632,0.19092517229933384,0.0],[0.00016046861642586598,0.0001513619747550191,0.00021137600680715035,0.0],[0.5011489122800978,0.4727082417208504,0.27166081503634015,0.0],[0.2573879664043656,0.242780225901668,0.3390465942620487,0.0],[0.0,0.0026841419283683797,0.0,0.0],[0.0,0.0,0.051963126087809536,0.0],[0.0,0.0,0.0,0.4360800637377738],[0.0,0.0,0.0,0.4820470122251569],[0.0,0.0,0.0,0.0]],"sobol_half":[[0.002898225736730567,0.0030010992827142324,0.002658945728397074,0.00017543530429360558],[1.65674761179726e-05,1.6299885390330816e-05,2.1379969815668815e-05,0.0],[1.2636812240758938e-05,0.00033987898800304467,8.44647605817232e-05,0.000754567817725859],[0.00039781536954971774,0.0005729466576813034,0.0005255430434556885,0.0],[0.0004313326274583957,0.00040609280684776025,0.0005086545791982517,0.0],[0.00019487971474276976,0.0001812795566377537,0.00022796631773898065,0.0],[0.0007217614037241985,0.0007055570582058496,0.0008544983767237642,0.0],[1.6969916668162078e-06,1.609505163541756e-06,2.0368075543743443e-06,0.0],[0.0028025647837119022,0.002657606425499784,0.001691821382734309,0.0],[0.002396228630616057,0.00220118030658864,0.0031837373886990914,0.0],[0.0,2.3360613607887713e-05,0.0,0.0],[0.0,0.0,0.00044591503165829563,0.0],[0.0,0.0,0.0,0.002900544157065688],[0.0,0.0,0.0,0.0034808811891067376],[0.0,0.0,0.0,0.0]],"convergence":{"8192":[0.0,188.2067855405656,40.516663571819606,36.80174245507061],"16384":[0.0,186.49962454832843,39.520447159328526,33.95523547569519],"32768":[0.0,189.7249661435668,43.59950350112706,35.81080127508196]},"baseline":[[["核三新增初期投資（億元）",0,750,750,750],["可避免初期投資（億元）",0,0,350,1299.3549083063647],["初期投資淨增減（億元）",0,750,400,-549.3549083063647],["核三全生命週期成本現值（億元）",0,3020.135987949471,3020.135987949471,3020.135987949471],["其他電源固定成本淨節省現值（億元）",0,0,354.61798930865245,1632.4194039406061],["燃氣變動成本節省現值（億元）",0,3114.1161023231225,3114.1161023231225,1980.2224410182944],["系統淨成本差額現值（億元）",0,-93.98011437364987,-448.5981036823023,-592.505857009429]],[["核電新增發電量（TWh）",0,14.162291999999999,14.162291999999999,14.162291999999999],["燃氣淨少發電量（TWh）",0,9.913604399999999,9.913604399999999,6.371676247267542],["其中未建燃氣機組原定發電量（TWh）",0,0,5.256,0],["約當 LNG 減少（百萬噸）",0,1.2977809396363633,1.2977809396363633,0.8341103450968419],["可量化生命週期減排（百萬噸 CO₂e）",0,4.376148228,4.376148228,2.8839265678381],["企業可購合規綠電潛在減量（TWh）",0,0,0,3.5419281527324564],["白天示意小時出力差額（GW）",0,1.8639599999999998,0.9139599999999999,1.02666]],[["2029 夜間餘裕（缺口為負）",-2.1013499999999965,-0.23738999999999666,-0.23738999999999666,-0.23738999999999666],["2035 夜間餘裕（缺口為負）",-0.7050000000000054,1.1589599999999944,0.20895999999999448,1.1116599999999945],["2035 核三一機不可用時的夜間餘裕",-0.7050000000000054,0.22697999999999452,-0.7230200000000054,0.17967999999999462]],[["低燃氣成本下的淨成本（億元）",0,1151.666326555598,797.0483372469457,199.58311939788837],["高燃氣成本下的淨成本（億元）",0,-1339.6265553028998,-1694.244544611552,-1384.5948334167474],["淨成本損益兩平燃氣成本（元／度）","—",2.424553138606857,2.139867229622837,1.7519705807586652],["少建燃氣與少建風光成本相同的燃氣價（元／度）","—","—","—",2.817286704737207]]],"baseline_notes":["B2 使用示例機組，移除原定容量，保留系統其他電源。避免的燃氣燃料費已含這部機組原定發電。","B3 保留原儲能，不減少充放電。缺少的風光電量按燃氣補足，核三退役後也繼續計至原案壽命期末。","夜尖峰是特定時點容量估算。白天示意採光電 50% 出力。等可靠度調度、區域輸電與綠電補購尚待估價。","合規綠電減量是潛在供給上限。取消案場以前須核實可免現金支出、解約條件及核三投運。","未導入非燃氣替代電源的避免成本與排放、碳價，以及缺電損失。燃氣年費須確可因減發而避免。","逐年模型預留自基準年起 50 年。延長資產年限或遞延投運時，請確認期末現金流仍在表內。"],"baseline_assumptions":[["共同假設","實質折現率",0.04,"模型基準設定；屬於情境假設，非即時預測"],["共同假設","現值基準年",2026,"模型基準設定；屬於情境假設，非即時預測"],["共同假設","一年小時數",8760,"固定以 365 日換算"],["核三","核三完整投運首年",2029,"模型基準設定；模型時程"],["核三","核三使用年限（年）",20,"模型基準設定；模型基準"],["核三","名目容量（GW）",1.902,"模型基準設定；兩機合計"],["核三","有效利用率",0.85,"模型基準設定；屬於情境假設，非即時預測"],["核三","夜間淨尖峰係數",0.98,"模型基準設定；依規劃口徑，單機示意為一半"],["核三","重啟初期投資（億元）",750,"模型基準設定；2026 年至投運前均攤"],["核三","年度維運、燃料及其他（億元）",181,"模型基準設定；含增量核廢、備援及應變"],["核三","期末增量除役（億元）",60,"模型基準設定；計於運轉期後一年"],["燃氣調度","核電替代燃氣發電比例",0.7,"新增假設。其餘核電未計避免成本與替代排放"],["燃氣調度","可避免燃氣變動成本（元／度）",2.5,"新增假設。含可避免燃料及變動維運，排除建廠及固定成本"],["燃氣調度","變動成本低值（元／度）",1.5,"新增敏感度假設"],["燃氣調度","變動成本高值（元／度）",3.5,"新增敏感度假設"],["燃氣調度","燃氣發電淨效率（低熱值）",0.55,"約當 LNG 換算假設"],["燃氣調度","LNG 低位熱值（MJ/kg）",50,"約當 LNG 換算假設"],["燃氣建設","新燃氣機組原定首年",2030,"模型基準設定；屬於情境假設，非即時預測"],["燃氣建設","示例取消燃氣裝置（GW）",1,"示例。0 代表保留原建設"],["燃氣建設","原定燃氣運轉利用率",0.6,"新增假設。僅供分解未建機組原發電量"],["燃氣建設","燃氣夜尖峰出力係數",0.95,"新增假設。用於容量示意"],["燃氣建設","原定燃氣壽命（年）",25,"新增假設。決定核三退役後需補容量服務的年數"],["燃氣建設","燃氣初期投資（億元／GW）",350,"台電 115 年預算書。大潭增建 1,104.6 億元／3.16 GW 為量級參照"],["燃氣建設","燃氣資本支出可避免比例",1,"新增假設。已付、不可退、解約費影響此比例"],["燃氣建設","原燃氣建設期（年）",3,"新增假設。投運前分年均攤"],["燃氣建設","燃氣固定維運（億元／GW 年）",7,"新增假設。燃氣固定維運隨取消而避免"],["燃氣建設","核三退役後容量服務（億元／GW 年）",30,"新增假設。補至原燃氣壽命期末，燃氣電量回到基準"],["燃氣建設","核三運轉時額外備援（億元／GW 年）",0,"預設尚未估價。可填入另外採購備援的實際增量成本"],["綠能建設","首批風光投運年",2030,"模型基準設定；四批等規模，連續四年"],["綠能建設","每批光電與風電取消比例",0.25,"新增假設。容量比例同時適用於風光，保留原儲能"],["綠能建設","風光資本支出可避免比例",1,"新增假設。已付、不可退、解約費影響此比例"],["綠能建設","每批風光壽命（年）",25,"模型基準設定；屬於情境假設，非即時預測"],["綠能建設","每批建設期（年）",2,"新增假設。每批於投運前分年均攤"],["光電","風光儲原含光電容量（GW）",6.32,"模型基準設定；屬於情境假設，非即時預測"],["光電","首年發電量（TWh／GW）",1.25,"模型基準設定；屬於情境假設，非即時預測"],["光電","建置投資（億元／GW）",399.02912621359224,"模型基準設定；單項光電基準造價"],["光電","年衰減",0.005,"模型基準設定；屬於情境假設，非即時預測"],["光電","維運費占原始造價／年",0.028,"模型基準設定；屬於情境假設，非即時預測"],["光電","設備更新年（營運第幾年）",13,"模型基準設定；屬於情境假設，非即時預測"],["光電","設備更新費占原始造價",0.06,"模型基準設定；屬於情境假設，非即時預測"],["光電","期末復原占原始造價",0.05,"模型基準設定；屬於情境假設，非即時預測"],["光電","白天時點出力係數",0.5,"用於白天示意小時，日落後設為 0"],["離岸風電","風光儲原含離岸風電容量（GW）",1.72,"模型基準設定；屬於情境假設，非即時預測"],["離岸風電","首年發電量（TWh／GW）",3.75,"模型基準設定；屬於情境假設，非即時預測"],["離岸風電","建置投資（億元／GW）",1555.5555555555557,"模型基準設定；單項離岸風電基準造價"],["離岸風電","年衰減",0.002,"模型基準設定；屬於情境假設，非即時預測"],["離岸風電","維運費占原始造價／年",0.0262,"模型基準設定；屬於情境假設，非即時預測"],["離岸風電","設備更新年（營運第幾年）",15,"模型基準設定；屬於情境假設，非即時預測"],["離岸風電","設備更新費占原始造價",0.05,"模型基準設定；屬於情境假設，非即時預測"],["離岸風電","期末復原占原始造價",0.075,"模型基準設定；屬於情境假設，非即時預測"],["離岸風電","示意夜間出力係數",0.11,"模型基準設定；白天示意亦用同一風況"],["綠電","少建風光原可供合規採購的比例",1,"上限示例。實際受憑證權利、案場條件及合約影響"],["排放","核電（gCO₂e／度）",6,"UNECE 電源生命週期評估。下列單點為區間內情境值。核能 5.1–6.4"],["排放","燃氣（gCO₂e／度）",450,"UNECE 電源生命週期評估。下列單點為區間內情境值。複循環 403–513"],["排放","光電（gCO₂e／度）",40,"UNECE 電源生命週期評估。下列單點為區間內情境值。光電 8–83"],["排放","離岸風電（gCO₂e／度）",15,"UNECE 電源生命週期評估。下列單點為區間內情境值。離岸風電 12–23"],["2029 夜尖峰","規劃夜尖峰需求（GW）",42.427,"資料來源：經濟部能源署《114 年度全國電力資源供需報告》；數值轉錄整理"],["2029 夜尖峰","規劃夜尖峰供給（GW）",45.447,"資料來源：經濟部能源署《114 年度全國電力資源供需報告》；數值轉錄整理"],["2029 夜尖峰","額外需求",0.05,"模型基準設定；壓力假設"],["2029 夜尖峰","其他電源延誤容量（GW）",3,"模型基準設定；壓力假設"],["2035 夜尖峰","規劃夜尖峰需求（GW）",47.95,"資料來源：經濟部能源署《114 年度全國電力資源供需報告》；數值轉錄整理"],["2035 夜尖峰","規劃夜尖峰供給（GW）",59.04,"資料來源：經濟部能源署《114 年度全國電力資源供需報告》；數值轉錄整理"],["2035 夜尖峰","額外需求",0.1,"模型基準設定；壓力假設"],["2035 夜尖峰","其他電源延誤容量（GW）",7,"模型基準設定；假設與另取消項目無重疊"]],"annual":[["年份","折現係數","核三夜間\nGW","核電 TWh","核三初投\n億元","核三運維與\n除役 億元","加建／少燃氣\n淨少發 TWh","燃氣少建\n初投 億元","燃氣省固定\n維運 億元","退役後補燃氣\n容量 億元","未建燃氣機組\n原發電 TWh","少建燃氣額外\n備援 億元","少建光電\n少發 TWh","少建風電\n少發 TWh","少建光電\n裝置 GW","少建風電\n裝置 GW","風光少建\n初投 億元","風光省維運及\n期末 億元","少風光時燃氣\n淨少發 TWh","潛在合規綠電\n減少 TWh","加建／少燃氣\n減排 百萬噸","少風光減排\n百萬噸","加建淨成本\n億元","少燃氣淨成本\n億元","少風光淨成本\n億元","少建燃氣夜間\n容量差 GW"],[2026,1,0,0,250,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,250,250,250,0],[2027,0.9615384615384615,0,0,250,0,0,116.66666666666667,0,0,0,0,0,0,0,0,0,0,0,0,0,0,250,133.33333333333331,250,0],[2028,0.9245562130177514,0,0,250,0,0,116.66666666666667,0,0,0,0,0,0,0,0,162.41936353829558,0,0,0,0,0,250,133.33333333333331,87.58063646170442,0],[2029,0.8889963586709149,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,116.66666666666667,0,0,0,0,0,0,0,0,324.83872707659117,0,9.913604399999999,0,4.376148228,4.376148228,-66.84010999999995,-183.5067766666666,-391.6788370765911,0],[2030,0.8548041910297257,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,0.49375,0.403125,0.395,0.1075,324.83872707659117,8.794484358144553,9.0167294,0.8968750000000001,4.376148228,3.9983513529999994,-66.84010999999995,-73.84010999999995,-378.0514464347357,0.95],[2031,0.8219271067593517,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,0.98503125,0.80544375,0.79,0.215,324.83872707659117,17.588968716289106,8.123129399999998,1.790475,4.376148228,3.621917384249999,-66.84010999999995,-73.84010999999995,-364.50593079288024,0.95],[2032,0.7903145257301457,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.4738560937500003,1.2069578625,1.185,0.3225,162.41936353829558,26.383453074433653,7.23279044375,2.68081395625,4.376148228,3.246840559375,-66.84010999999995,-73.84010999999995,-188.62257770647923,0.95],[2033,0.7599178132020633,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.96023681328125,1.607668946775,1.58,0.43,0,35.177937432578204,6.345698639943748,3.56790576005625,4.376148228,2.8731151427075616,-66.84010999999995,-73.84010999999995,-12.820403431171911,0.95],[2034,0.7306902050019839,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.950435629214844,1.60445360888145,1.58,0.43,0,35.177937432578204,6.358715161903705,3.554889238096294,4.376148228,2.878532300158483,-66.84010999999995,-73.84010999999995,-13.145816480170822,0.95],[2035,0.7025867355788306,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.9406834510687696,1.601244701663687,1.58,0.43,0,35.177937432578204,6.371676247267542,3.5419281527324564,4.376148228,2.8839265678381,-66.84010999999995,-73.84010999999995,-13.469843614266779,0.95],[2036,0.6755641688257986,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.9309800338134255,1.59804221226036,1.58,0.43,0,35.177937432578204,6.384582153926213,3.5290222460737857,4.376148228,2.8892980518032383,-66.84010999999995,-73.84010999999995,-13.792491280733543,0.95],[2037,0.6495809315632679,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.9213251336443586,1.594846127835839,1.58,0.43,0,35.177937432578204,6.3974331385198,3.5161712614801974,4.376148228,2.894646857597222,-66.84010999999995,-73.84010999999995,-14.11376589557321,0.95],[2038,0.6245970495800652,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.9117185079761367,1.5916564355801672,1.58,0.43,0,35.177937432578204,6.4102294564436955,3.503374943556304,4.376148228,2.899973090252411,-66.84010999999995,-73.84010999999995,-14.433673843670618,0.95],[2039,0.6005740861346781,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.902159915436256,1.588473122709007,1.58,0.43,0,35.177937432578204,6.422971361854736,3.490633038145263,4.376148228,2.9052768542927163,-66.84010999999995,-73.84010999999995,-14.752221478946609,0.95],[2040,0.5774750828218058,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.8926491158590748,1.585296176463589,1.58,0.43,0,35.177937432578204,6.435659107677336,3.477945292322664,4.376148228,2.910558253736118,-66.84010999999995,-73.84010999999995,-15.069415124511607,0.95],[2041,0.5552645027132749,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.8831858702797795,1.5821255841106618,1.58,0.43,0,35.177937432578204,6.448292945609557,3.4653114543904415,4.376148228,2.915817392097152,-66.84010999999995,-73.84010999999995,-15.385261072817144,0.95],[2042,0.5339081756858411,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.8737699409283806,1.5789613329424406,1.58,0.43,0,44.63492772384034,6.4608731261291785,3.452731273870821,4.376148228,2.9210543723894022,-66.84010999999995,-73.84010999999995,-25.1567558770698,0.95],[2043,0.5133732458517704,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.8644010912237385,1.5758034102765555,1.58,0.43,0,44.63492772384034,6.4733998984997045,3.440204501500294,4.376148228,2.926269297127965,-66.84010999999995,-73.84010999999995,-25.469925186332944,0.95],[2044,0.4936281210113176,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.8550790857676198,1.5726518034560022,1.58,0.43,0,52.996038834951456,6.485873510776376,3.4277308892236222,4.376148228,2.931462268331914,-66.84010999999995,-73.84010999999995,-34.14287660436085,0.95],[2045,0.47464242404934387,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.845803690338782,1.5695064998490906,1.58,0.43,0,52.996038834951456,6.498294209812126,3.4153101901878724,4.376148228,2.9366333875267445,-66.84010999999995,-73.84010999999995,-34.45339408025464,0.95],[2046,0.45638694620129217,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.836574671887088,1.5663674868493924,1.58,0.43,0,43.53904854368932,6.510662241263519,3.4029421587364803,4.376148228,2.941782755746808,-66.84010999999995,-73.84010999999995,-25.3056045752773,0.95],[2047,0.43883360211662703,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.8273917985276524,1.5632347518756935,1.58,0.43,0,43.53904854368932,6.5229778495966535,3.390626550403346,4.376148228,2.946910473537736,-66.84010999999995,-73.84010999999995,-25.613494783605688,0.95],[2048,0.42195538665060295,1.8639599999999998,14.162291999999999,0,181,9.913604399999999,0,7,0,5.256,0,1.8182548395350142,1.5601082823719423,1.58,0.43,0,35.177937432578204,6.535241278093043,3.3783631219069568,4.376148228,2.952016640958849,-66.84010999999995,-73.84010999999995,-17.55896938490426,0.95],[2049,0.4057263333178874,0,0,0,60,0,0,7,30,0,0,1.8091635653373392,1.5569880658071984,1.58,0.43,0,35.177937432578204,-3.366151631144538,3.366151631144538,0,-1.4190468704144406,60,83,108.97585334603525,0],[2050,0.3901214743441225,0,0,0,0,0,0,7,30,0,0,1.8001177475106522,1.5538740896755838,1.58,0.43,0,35.177937432578204,-3.353991837186236,3.353991837186236,0,-1.4139835054882461,0,23,48.67185849707771,0],[2051,0.37511680225396393,0,0,0,0,0,0,7,30,0,0,1.7911171587730992,1.5507663414962325,1.58,0.43,0,35.177937432578204,-3.341883500269332,3.341883500269332,0,-1.408941393647832,0,23,48.3691500741551,0],[2052,0.3606892329365038,0,0,0,0,0,0,7,30,0,0,1.7821615729792335,1.54766480881324,1.58,0.43,0,35.177937432578204,-3.329826381792474,3.329826381792474,0,-1.4039204367552451,0,23,48.06772211223364,0],[2053,0.3468165701312536,0,0,0,0,0,0,7,30,0,0,1.7732507651143374,1.5445694791956137,1.58,0.43,0,35.177937432578204,-3.317820244309951,3.317820244309951,0,-1.3989205371469704,0,23,47.767568675170565,0],[2054,0.3334774712800515,0,0,0,0,0,0,7,30,0,0,1.7643845112887657,1.5414803402372226,1.58,0.43,0,35.177937432578204,-3.305864851525988,3.305864851525988,0,-1.3939415976315856,0,23,47.4686838555715,0],[2055,0.32065141469235725,0,0,0,0,0,0,0,0,0,0,1.3199663437763514,1.1549522161450807,1.185,0.3225,0,46.80594498381877,-2.474918559921432,2.474918559921432,0,-1.0435904149714141,0,0,15.067019014217031,0],[2056,0.3083186679734204,0,0,0,0,0,0,0,0,0,0,0.8777702671014989,0.769197148301123,0.79,0.215,0,38.01146062567422,-1.6469674154026217,1.6469674154026217,0,-0.6944865690226029,0,0,3.162724759391324,0],[2057,0.2964602576667504,0,0,0,0,0,0,0,0,0,0,0.4377851708100208,0.3842135905928532,0.395,0.1075,0,29.216976267529667,-0.821998761402874,0.821998761402874,0,-0.3466248319399997,0,0,-8.667007232457816,0],[2058,0.28505794006418306,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,20.422491909385116,0,0,0,0,0,0,-20.422491909385116,0],[2059,0.27409417313863754,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[2060,0.2635520895563822,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[2061,0.2534154707272906,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[2062,0.24366872185316402,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[2063,0.23429684793573466,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[2064,0.22528543070743715,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[2065,0.21662060644945877,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[2066,0.20828904466294113,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[2067,0.20027792756052032,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[2068,0.19257493034665413,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[2069,0.1851682022563982,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[2070,0.1780463483234598,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[2071,0.17119841184948056,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[2072,0.16461385754757746,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[2073,0.1582825553342091,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[2074,0.15219476474443183,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[2075,0.14634111994656906,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]}</script>
+<script src="app.js" defer></script>
+</body>
+</html>
